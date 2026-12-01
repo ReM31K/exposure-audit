@@ -1,0 +1,25 @@
+
+# Executables
+*.exe
+*.exe~
+*.test
+
+# Coverage
+coverage.out
+coverage.html
+
+# Build files
+build/
+dist/
+
+# IDE
+.vscode/
+.idea/
+
+# Temporary files
+*.log
+*.tmp
+
+# Secrets
+.env
+.env.*
