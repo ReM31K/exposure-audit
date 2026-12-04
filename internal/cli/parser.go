@@ -1,1 +1,205 @@
+// Package cli parses command-line options and domain-file input. It never uses the network.
 package cli
+
+import (
+	"bufio"
+	"fmt"
+	"net"
+	"os"
+	"strconv"
+	"strings"
+
+	"exposure-audit/internal/domain"
+	"exposure-audit/internal/model"
+)
+
+const HelpText = `Usage:
+  exposure-audit [-verbose] [-checks <GROUP>] [-severity <LEVEL>] [-timeout <SECONDS>]
+                 [-resolver <IP>] [-file <FILE>] [Domain [Domain...]]
+  exposure-audit -help | -?
+
+Options:
+  -h[elp], -?           Show help (takes precedence over other arguments)
+  -v[erbose]           Show evidence and equivalent verification commands
+  -c[hecks] GROUP      DNS, TLS, HTTP, ALL (default ALL)
+  -s[everity] LEVEL    WARN or FAIL (default: display all results)
+  -t[imeout] SECONDS   Integer 1..60 (default 5), per network operation
+  -r[esolver] IP       IPv4 or IPv6 resolver address (default 1.1.1.1)
+  -f[ile] FILE         Read one domain per line, before command-line domains
+`
+
+// Parse validates everything, including any domain file, before network I/O.
+// The second return value signals that help should be printed and exit code 0 returned.
+func Parse(args []string) (model.Config, bool, error) {
+	cfg := model.Config{
+		Checks:         model.ChecksAll,
+		Severity:       model.SeverityAll,
+		TimeoutSeconds: 5,
+		Resolver:       "1.1.1.1",
+	}
+
+	// Help overrides malformed options, bad domains, and missing input.
+	for _, arg := range args {
+		if resolveOption(arg) == "help" {
+			return cfg, true, nil
+		}
+	}
+
+	seen := make(map[string]bool)
+	var positional []string
+	optionsMode := true
+
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if !optionsMode || !strings.HasPrefix(arg, "-") {
+			optionsMode = false
+			positional = append(positional, arg)
+			continue
+		}
+
+		name := resolveOption(arg)
+		if name == "" {
+			return cfg, false, optionError("Unknown option given")
+		}
+		if seen[name] {
+			return cfg, false, optionError("Too many " + name + " options given")
+		}
+		seen[name] = true
+		if name == "verbose" {
+			cfg.Verbose = true
+			continue
+		}
+		if i+1 == len(args) || resolveOption(args[i+1]) != "" {
+			return cfg, false, optionError(missingValueMessage(name))
+		}
+		i++
+		value := args[i]
+		switch name {
+		case "checks":
+			switch strings.ToUpper(value) {
+			case "DNS", "TLS", "HTTP", "ALL":
+				cfg.Checks = model.CheckGroup(strings.ToUpper(value))
+			default:
+				return cfg, false, optionError("Invalid checks option given")
+			}
+		case "severity":
+			switch strings.ToUpper(value) {
+			case "WARN", "FAIL":
+				cfg.Severity = model.SeverityFilter(strings.ToUpper(value))
+			default:
+				return cfg, false, optionError("Invalid severity given")
+			}
+		case "timeout":
+			n, err := strconv.Atoi(value)
+			if err != nil || n < 1 || n > 60 {
+				return cfg, false, optionError("Invalid timeout given")
+			}
+			cfg.TimeoutSeconds = n
+		case "resolver":
+			if net.ParseIP(value) == nil {
+				return cfg, false, optionError("Invalid resolver given")
+			}
+			cfg.Resolver = value
+		case "file":
+			cfg.InputFile = value
+		}
+	}
+
+	var fromFile []string
+	if seen["file"] {
+		var err error
+		fromFile, err = readDomainFile(cfg.InputFile)
+		if err != nil {
+			return cfg, false, err
+		}
+	}
+
+	unique := map[string]bool{}
+	for _, name := range fromFile {
+		if !unique[name] {
+			cfg.Domains = append(cfg.Domains, name)
+			unique[name] = true
+		}
+	}
+	for _, arg := range positional {
+		name, valid := domain.Normalize(arg)
+		if !valid {
+			return cfg, false, fmt.Errorf("Invalid domain given: %s", arg)
+		}
+		if !unique[name] {
+			cfg.Domains = append(cfg.Domains, name)
+			unique[name] = true
+		}
+	}
+	if len(cfg.Domains) == 0 {
+		return cfg, false, fmt.Errorf("No domain given")
+	}
+	return cfg, false, nil
+}
+
+// resolveOption recognizes unique prefixes as specified, e.g. -t, -ti, -timeout.
+// Unknown words are not silently accepted as abbreviations.
+func resolveOption(arg string) string {
+	if arg == "-?" {
+		return "help"
+	}
+	if !strings.HasPrefix(arg, "-") || len(arg) < 2 {
+		return ""
+	}
+	name := strings.TrimPrefix(arg, "-")
+	for _, option := range []string{"help", "verbose", "checks", "severity", "timeout", "resolver", "file"} {
+		if strings.HasPrefix(option, name) {
+			return option
+		}
+	}
+	return ""
+}
+
+func missingValueMessage(option string) string {
+	switch option {
+	case "checks":
+		return "No checks given"
+	case "severity":
+		return "No severity given"
+	case "timeout":
+		return "No number given"
+	case "resolver":
+		return "No resolver given"
+	case "file":
+		return "No file given"
+	default:
+		return "Unknown option given"
+	}
+}
+
+func optionError(detail string) error {
+	return fmt.Errorf("Option arguments are incorrect: %s", detail)
+}
+
+func readDomainFile(path string) ([]string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("Input file could not be read")
+	}
+	defer file.Close()
+
+	var names []string
+	scanner := bufio.NewScanner(file)
+	// Let domain validation, rather than the Scanner default token limit, reject long domain lines.
+	scanner.Buffer(make([]byte, 4096), 1024*1024)
+	for line := 1; scanner.Scan(); line++ {
+		original := strings.TrimSpace(scanner.Text())
+		if original == "" || strings.HasPrefix(original, "#") {
+			continue
+		}
+		name, valid := domain.Normalize(original)
+		if !valid {
+			return nil, fmt.Errorf("Invalid domain given: %s (line %d)", original, line)
+		}
+		names = append(names, name)
+	}
+	if scanner.Err() != nil {
+		return nil, fmt.Errorf("Input file could not be read")
+	}
+	return names, nil
+}
