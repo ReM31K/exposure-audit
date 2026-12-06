@@ -1,42 +1,140 @@
-# Exposure Audit — shared integration contracts (draft)
+# Internal Interfaces and Integration Contracts
 
-The authoritative specification is `exposure-audit-specification-group-09.pdf`.
+This file reflects the interfaces currently declared in the repository and explains how the next modules should connect. The **Group 09 specification** remains authoritative for behavior.
 
-This starter is a development milestone, NOT the final program. Team members should review the contracts before implementing rule modules.
+## Shared models: `internal/model/models.go`
 
-## Shared types
+### `model.Config`
 
-- `model.Config`: CLI settings and normalized list of domains, including group selector, output severity filter, per-operation timeout, resolver and verbose flag.
-- `model.Target`: domain plus **one** selected IP address (first A; otherwise first AAAA).
-- `model.RuleResult`: `RuleID`, `Status`, `Message`, `Evidence`, `VerifyCommand`. Return values; do not print inside DNS/TLS/HTTP packages.
-- `model.TLSState`: tracks handshake completion independently from cert trust. An invalid cert MUST NOT stop other TLS and HTTPS checks.
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `Verbose` | `bool` | Print evidence and verification commands |
+| `Checks` | `model.CheckGroup` | `ALL`, `DNS`, `TLS`, `HTTP` |
+| `Severity` | `model.SeverityFilter` | Empty string / `WARN` / `FAIL` |
+| `TimeoutSeconds` | `int` | Timeout for each network operation |
+| `Resolver` | `string` | DNS resolver IP (IPv4 or IPv6) |
+| `InputFile` | `string` | Optional source file path |
+| `Domains` | `[]string` | Normalized domains; file entries before CLI entries |
 
-## Coordination rules
+### `model.Target`
 
-1. `main.go` handles `-help`, input errors (exit 2) and eventually calls the audit runner.
-2. All input validation MUST happen before network activity.
-3. DNS establishes IP selection. If `-checks HTTP`, do not display TLS rules, but TLS connection status is still necessary.
-4. DNS, TLS, HTTP rule groups are run in that order; selected-group rules only.
-5. Each rule returns one result. Output package prints every selected domain summary and filters visible results according to `-severity` without changing the summary/exit code.
-6. TLS-01 FAIL and dependent rules SKIP when connection/handshake is impossible. A completed handshake with a bad cert is TLS-01 FAIL, but TLS-02..04 and HTTP-02..07 still run.
-7. `-verbose` prints evidence and an equivalent command: the application itself must NOT execute `dig`, `openssl` or `curl`.
-8. Tests should use fakes/mocks for DNS/TLS/HTTP network responses to keep branch tests repeatable.
-9. Docker image must contain CA roots and be referenced by digest; final Go binary build must be checked for static dependencies.
-
-## Package responsibilities
-
-- Person 1: `internal/cli`, `internal/domain`, `internal/dns`
-- Person 2: `internal/tlsaudit`
-- David: `internal/httpaudit`, `internal/output`, Dockerfile
-- Shared/integration: `internal/model`, `internal/audit`, `cmd/exposure-audit/main.go`
-
-## Starter commands
-
-```powershell
-go test ./...
-go run ./cmd/exposure-audit -help
-go run ./cmd/exposure-audit -t 0 example.org
-go run ./cmd/exposure-audit example.org
+```go
+type Target struct {
+    Domain string
+    IP     netip.Addr
+}
 ```
 
-Last command reports `Not implemented yet` until the audit runner is integrated.
+`IP.IsValid() == false` means no usable address was selected. If an A record is available, prefer its first usable IPv4 address; otherwise use the first usable AAAA IPv6 address.
+
+### `model.RuleResult`
+
+```go
+type RuleResult struct {
+    RuleID        string
+    Status        Status // PASS, WARN, FAIL or SKIP
+    Message       string
+    Evidence      string
+    VerifyCommand string
+}
+```
+
+This is the declaration used inside package `model`. Callers in other packages refer to its type as `model.RuleResult`.
+
+Rule packages should **return** results. They should not print results to stdout or stderr. The formatting layer handles `-verbose`, `-severity`, summaries, and exit codes.
+
+### `model.TLSState`
+
+```go
+type TLSState struct {
+    HandshakeCompleted bool
+    CertificateTrusted bool
+    PeerCertificates   []*x509.Certificate
+    FailureReason      string
+}
+```
+
+Do not treat `CertificateTrusted == false` as equivalent to `HandshakeCompleted == false`. A handshake with an invalid certificate may still yield information required by other TLS and HTTPS checks.
+
+## Audit interfaces: `internal/audit/contracts.go`
+
+```go
+type DNSAuditor interface {
+    Resolve(ctx context.Context, domainName string, cfg model.Config) (model.Target, error)
+    Audit(ctx context.Context, domainName string, cfg model.Config) []model.RuleResult
+}
+
+type TLSAuditor interface {
+    Connect(ctx context.Context, target model.Target, cfg model.Config) model.TLSState
+    Audit(ctx context.Context, target model.Target, cfg model.Config, state model.TLSState) []model.RuleResult
+}
+
+type HTTPAuditor interface {
+    Audit(ctx context.Context, target model.Target, cfg model.Config, tlsState model.TLSState) []model.RuleResult
+}
+```
+
+These are **declared contracts**, not evidence that TLS and HTTP implementations already exist in `main`.
+
+## DNS APIs: `internal/dns`
+
+### Transport and address selection
+
+```go
+client, err := dns.NewClient(cfg)
+if err != nil {
+    // Handle invalid resolver or timeout configuration.
+}
+
+target, err := client.Resolve(ctx, "example.org")
+// target.Domain is populated; target.IP may be invalid if no address exists.
+
+answer, err := client.Query(ctx, "example.org", mdns.TypeTXT, false)
+// Answer is a *mdns.Msg (github.com/miekg/dns).
+```
+
+`dns.Querier` is the network-independent rule dependency:
+
+```go
+type Querier interface {
+    Query(ctx context.Context, name string, recordType uint16, requestDNSSEC bool) (*mdns.Msg, error)
+}
+```
+
+Production requests use UDP with TCP retry on truncated replies; a DNSSEC query sets the EDNS0 DO bit. NXDOMAIN and NOERROR/NODATA are returned as meaningful replies rather than automatically raised as transport errors.
+
+### DNS-01 through DNS-06
+
+The following exported rule functions accept the same four arguments: `(ctx context.Context, querier dns.Querier, domainName string, resolverIP string)` and return `model.RuleResult`:
+
+```go
+dns.CheckSPF(ctx, querier, domainName, resolverIP)     // DNS-01
+dns.CheckDMARC(ctx, querier, domainName, resolverIP)   // DNS-02
+dns.CheckCAA(ctx, querier, domainName, resolverIP)     // DNS-03
+dns.CheckDNSSEC(ctx, querier, domainName, resolverIP)  // DNS-04
+dns.CheckNS(ctx, querier, domainName, resolverIP)      // DNS-05
+dns.CheckCNAME(ctx, querier, domainName, resolverIP)   // DNS-06
+```
+
+### DNS orchestration
+
+`audit.NewDNSRunner(cfg)` constructs a runner using the configured DNS resolver. The resulting `DNSRunner` implements `audit.DNSAuditor` and calls the six checks in numeric order. The entry point currently uses it only when `cfg.Checks == model.ChecksDNS`.
+
+## Output and execution contract
+
+- Help is printed to stdout; invalid arguments are printed to stderr with exit code `2`.
+- `-checks DNS` runs six DNS checks per domain, then prints a summary.
+- `-severity WARN` displays WARN and FAIL; `-severity FAIL` displays FAIL; no filter displays all statuses. **All results still count toward summaries and exit codes**.
+- `-verbose` displays `Evidence` and `VerifyCommand`. Verification commands are suggestions, never executed by the application.
+- At least one FAIL produces exit code `1`; otherwise DNS-only mode normally exits `0`.
+- `TLS`, `HTTP`, and `ALL` are parsed but **not yet dispatched** by current `main.go`. They return an explicit not-implemented message and code `1`.
+
+## Rules for future integrations
+
+1. Keep input parsing and validation entirely before network calls.
+2. Reuse shared model structs rather than inventing parallel result types.
+3. Keep DNS/TLS/HTTP rule implementations independent of printing.
+4. Always distinguish missing records (`WARN`/`FAIL` per rule) from operational failures (`SKIP`).
+5. For `ALL`, follow DNS → TLS → HTTP and preserve selected group behavior.
+6. If only HTTP is selected, the TLS connection may still be necessary, but TLS rules must not be printed unless selected.
+7. Write deterministic tests using interfaces/fakes. Branch coverage must be measured explicitly: ordinary `go test -cover` reports statement coverage, not branch coverage.
