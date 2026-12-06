@@ -4,6 +4,7 @@ package cli
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"strconv"
@@ -184,22 +185,28 @@ func readDomainFile(path string) ([]string, error) {
 	defer file.Close()
 
 	var names []string
-	scanner := bufio.NewScanner(file)
-	// Let domain validation, rather than the Scanner default token limit, reject long domain lines.
-	scanner.Buffer(make([]byte, 4096), 1024*1024)
-	for line := 1; scanner.Scan(); line++ {
-		original := strings.TrimSpace(scanner.Text())
-		if original == "" || strings.HasPrefix(original, "#") {
-			continue
+	reader := bufio.NewReader(file)
+	for line := 1; ; line++ {
+		// Scanner has an implicit maximum token length. The specification does
+		// not impose that limit: any overlong domain is an invalid-domain
+		// error with its actual line number, not a file-read error.
+		raw, readErr := reader.ReadString('\n')
+		if readErr != nil && readErr != io.EOF {
+			return nil, fmt.Errorf("Input file could not be read")
 		}
-		name, valid := domain.Normalize(original)
-		if !valid {
-			return nil, fmt.Errorf("Invalid domain given: %s (line %d)", original, line)
+		if raw != "" {
+			original := strings.TrimSpace(raw)
+			if original != "" && !strings.HasPrefix(original, "#") {
+				name, valid := domain.Normalize(original)
+				if !valid {
+					return nil, fmt.Errorf("Invalid domain given: %s (line %d)", original, line)
+				}
+				names = append(names, name)
+			}
 		}
-		names = append(names, name)
-	}
-	if scanner.Err() != nil {
-		return nil, fmt.Errorf("Input file could not be read")
+		if readErr == io.EOF {
+			break
+		}
 	}
 	return names, nil
 }
