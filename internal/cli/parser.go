@@ -75,6 +75,12 @@ func Parse(args []string) (model.Config, bool, error) {
 		}
 		i++
 		value := args[i]
+		// Help and verbose are handled earlier; file is the only remaining
+		// option that stores a string directly without further validation.
+		if name == "file" {
+			cfg.InputFile = value
+			continue
+		}
 		switch name {
 		case "checks":
 			switch strings.ToUpper(value) {
@@ -96,13 +102,12 @@ func Parse(args []string) (model.Config, bool, error) {
 				return cfg, false, optionError("Invalid timeout given")
 			}
 			cfg.TimeoutSeconds = n
-		case "resolver":
+		default:
+			// The only remaining option is resolver.
 			if net.ParseIP(value) == nil {
 				return cfg, false, optionError("Invalid resolver given")
 			}
 			cfg.Resolver = value
-		case "file":
-			cfg.InputFile = value
 		}
 	}
 
@@ -183,9 +188,14 @@ func readDomainFile(path string) ([]string, error) {
 		return nil, fmt.Errorf("Input file could not be read")
 	}
 	defer file.Close()
+	return readDomainLines(file)
+}
 
+// readDomainLines accepts an io.Reader so an actual read failure can be
+// deterministically tested without relying on OS-specific files or devices.
+func readDomainLines(source io.Reader) ([]string, error) {
 	var names []string
-	reader := bufio.NewReader(file)
+	reader := bufio.NewReader(source)
 	for line := 1; ; line++ {
 		// Scanner has an implicit maximum token length. The specification does
 		// not impose that limit: any overlong domain is an invalid-domain
