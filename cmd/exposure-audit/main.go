@@ -2,9 +2,12 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 
+	"exposure-audit/internal/audit"
 	"exposure-audit/internal/cli"
+	"exposure-audit/internal/model"
 )
 
 func main() {
@@ -12,18 +15,28 @@ func main() {
 }
 
 func run() int {
-	cfg, help, err := cli.Parse(os.Args[1:])
+	return runWith(os.Args[1:], os.Stdout, os.Stderr, func(cfg model.Config) (audit.DNSAuditor, error) {
+		return audit.NewDNSRunner(cfg)
+	})
+}
+
+// runWith keeps entrypoint behavior testable without public DNS requests.
+// TLS/HTTP/ALL dispatch will be extended when those team modules are merged.
+func runWith(args []string, out, errOut io.Writer, makeDNSRunner dnsRunnerFactory) int {
+	cfg, help, err := cli.Parse(args)
 	if help {
-		fmt.Print(cli.HelpText)
+		fmt.Fprint(out, cli.HelpText)
 		return 0
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(errOut, err)
 		return 2
 	}
+	if cfg.Checks == model.ChecksDNS {
+		return runDNSMode(cfg, out, errOut, makeDNSRunner)
+	}
 
-	// Deliberate development-only placeholder. The real DNS/TLS/HTTP runner
-	// must replace this block before release.
-	fmt.Fprintf(os.Stderr, "Not implemented yet: network audit for %v\n", cfg.Domains)
+	// Do not falsely represent a DNS-only scan as the full 17-rule audit.
+	fmt.Fprintf(errOut, "Not implemented yet: TLS/HTTP integration for %v\n", cfg.Domains)
 	return 1
 }
