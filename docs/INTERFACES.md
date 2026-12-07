@@ -51,8 +51,11 @@ type TLSState struct {
     CertificateTrusted bool
     PeerCertificates   []*x509.Certificate
     FailureReason      string
+    TimedOut           bool
 }
 ```
+
+`TimedOut` is true when the handshake failed because a network operation exceeded `TimeoutSeconds`; TLS-01 is then SKIP instead of FAIL. HTTP consumers may ignore it and rely on `HandshakeCompleted`.
 
 Do not treat `CertificateTrusted == false` as equivalent to `HandshakeCompleted == false`. A handshake with an invalid certificate may still yield information required by other TLS and HTTPS checks.
 
