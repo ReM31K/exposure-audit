@@ -48,6 +48,10 @@ Push-Location internal/dns
 & "$(go env GOPATH)\bin\gobco.exe" -branch
 Pop-Location
 
+Push-Location internal/tls
+& "$(go env GOPATH)\bin\gobco.exe" -branch
+Pop-Location
+
 Push-Location internal/audit
 & "$(go env GOPATH)\bin\gobco.exe" -branch
 Pop-Location
@@ -68,9 +72,10 @@ During development, the following package-level results were reported from a Win
 | `internal/cli` | 78 / 78 | 100% |
 | `internal/domain` | 10 / 10 | 100% |
 | `internal/dns` | 146 / 146 | 100% |
+| `internal/tls` | 66 / 66 | 100% |
 | `internal/audit` | 2 / 2 | 100% |
 | `cmd/exposure-audit` | 30 / 30 | 100% |
-| **Total of measured packages** | **266 / 266** | **100%** |
+| **Total of measured packages** | **332 / 332** | **100%** |
 
 These values are a **recorded milestone**, not a guarantee about future commits. Re-run every command on the final merged revision and update this table when TLS/HTTP and their tests arrive. The shared `internal/model` package contains data types and currently has no tests; it is not included in this branch count.
 

@@ -70,4 +70,7 @@ type TLSState struct {
 	CertificateTrusted bool
 	PeerCertificates   []*x509.Certificate // received in the successful handshake
 	FailureReason      string
+	// TimedOut reports that the handshake failed because a network operation
+	// exceeded the configured timeout (TLS-01 SKIP instead of FAIL).
+	TimedOut bool
 }
