@@ -34,12 +34,33 @@ func TestRunWithRejectsInvalidInputBeforeNetwork(t *testing.T) {
 }
 
 func TestRunWithPreservesNonDNSPlaceholder(t *testing.T) {
+	for _, group := range []string{"HTTP", "ALL"} {
+		var out, errOut bytes.Buffer
+		code := runWith([]string{"-checks", group, "example.org"}, &out, &errOut, func(model.Config) (audit.DNSAuditor, error) {
+			t.Fatalf("DNS runner should not be used for %s", group)
+			return nil, nil
+		})
+		if code != 1 || !strings.Contains(errOut.String(), "Not implemented yet") || out.Len() != 0 {
+			t.Fatalf("%s: code=%d stdout=%q stderr=%q", group, code, out.String(), errOut.String())
+		}
+	}
+}
+
+func TestRunWithTLSDispatch(t *testing.T) {
+	tls := &fakeTLS{results: map[string][]model.RuleResult{"example.org": tlsResults(model.Pass, model.Pass, model.Pass, model.Pass)}}
+	orig := newTLSAuditor
+	t.Cleanup(func() { newTLSAuditor = orig })
+	newTLSAuditor = func() (audit.TLSAuditor, error) { return tls, nil }
+
 	var out, errOut bytes.Buffer
-	code := runWith([]string{"-checks", "TLS", "example.org"}, &out, &errOut, func(model.Config) (audit.DNSAuditor, error) {
-		t.Fatal("DNS runner should not be used for TLS")
-		return nil, nil
+	code := runWith([]string{"-checks", "TLS", "-timeout", "7", "example.org"}, &out, &errOut, func(cfg model.Config) (audit.DNSAuditor, error) {
+		if cfg.Checks != model.ChecksTLS || cfg.TimeoutSeconds != 7 {
+			t.Fatalf("wrong config: %+v", cfg)
+		}
+		return &fakeResolver{answers: map[string]resolution{"example.org": ok("192.0.2.10")}}, nil
 	})
-	if code != 1 || !strings.Contains(errOut.String(), "Not implemented yet") || out.Len() != 0 {
+	if code != 0 || errOut.Len() != 0 || !strings.Contains(out.String(), "[PASS] TLS-04 TLS-04 message") ||
+		!strings.Contains(out.String(), "Summary example.org: 4 PASS, 0 WARN, 0 FAIL, 0 SKIP") {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, out.String(), errOut.String())
 	}
 }

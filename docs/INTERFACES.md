@@ -123,14 +123,25 @@ dns.CheckCNAME(ctx, querier, domainName, resolverIP)   // DNS-06
 
 `audit.NewDNSRunner(cfg)` constructs a runner using the configured DNS resolver. The resulting `DNSRunner` implements `audit.DNSAuditor` and calls the six checks in numeric order. The entry point currently uses it only when `cfg.Checks == model.ChecksDNS`.
 
+## TLS APIs: `internal/tls`
+
+`tls.NewAuditor()` returns an `*Auditor` that implements `audit.TLSAuditor` and trusts the system (Docker image) root certificates. `Connect` performs the main handshake with `target.IP:443` and SNI = domain. `Audit` returns TLS-01..TLS-04 in order. Import it with an alias (for example `tlsaudit`) to avoid confusion with `crypto/tls`.
+
+`tls.IsTimeout(err)` reports whether an error, or any error joined into it, is a timeout (`context.DeadlineExceeded` or a `net.Error` with `Timeout()`). Use it to decide SKIP instead of FAIL for network failures.
+
+### TLS orchestration
+
+`-checks TLS` resolves each domain with the DNS runner's `Resolve` (DNS rules are not run), then calls `Connect` and `Audit`. If no address was found because resolution timed out, `Connect` is not called and the state has `TimedOut = true`: TLS-01 is SKIP ("Timeout after N s") and TLS-02..TLS-04 are SKIP. With no address for any other reason, `Connect` returns "No IP address available for <D>": TLS-01 FAIL and TLS-02..TLS-04 SKIP.
+
 ## Output and execution contract
 
 - Help is printed to stdout; invalid arguments are printed to stderr with exit code `2`.
 - `-checks DNS` runs six DNS checks per domain, then prints a summary.
 - `-severity WARN` displays WARN and FAIL; `-severity FAIL` displays FAIL; no filter displays all statuses. **All results still count toward summaries and exit codes**.
 - `-verbose` displays `Evidence` and `VerifyCommand`. Verification commands are suggestions, never executed by the application.
-- At least one FAIL produces exit code `1`; otherwise DNS-only mode normally exits `0`.
-- `TLS`, `HTTP`, and `ALL` are parsed but **not yet dispatched** by current `main.go`. They return an explicit not-implemented message and code `1`.
+- `-checks TLS` runs TLS-01..TLS-04 per domain with the same header, result-line, verbose, severity and summary format as DNS (shared `printDomain` in `cmd/exposure-audit/output.go`).
+- At least one FAIL produces exit code `1`; otherwise DNS and TLS modes exit `0`.
+- `HTTP` and `ALL` are parsed but **not yet dispatched** by current `main.go`. They return an explicit not-implemented message and code `1` until the HTTP module is merged.
 
 ## Rules for future integrations
 

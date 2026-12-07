@@ -21,7 +21,7 @@ func run() int {
 }
 
 // runWith keeps entrypoint behavior testable without public DNS requests.
-// TLS/HTTP/ALL dispatch will be extended when those team modules are merged.
+// DNS and TLS are dispatched; HTTP/ALL wait for the HTTP module.
 func runWith(args []string, out, errOut io.Writer, makeDNSRunner dnsRunnerFactory) int {
 	cfg, help, err := cli.Parse(args)
 	if help {
@@ -32,8 +32,11 @@ func runWith(args []string, out, errOut io.Writer, makeDNSRunner dnsRunnerFactor
 		fmt.Fprintln(errOut, err)
 		return 2
 	}
-	if cfg.Checks == model.ChecksDNS {
+	switch cfg.Checks {
+	case model.ChecksDNS:
 		return runDNSMode(cfg, out, errOut, makeDNSRunner)
+	case model.ChecksTLS:
+		return runTLSMode(cfg, out, errOut, makeDNSRunner)
 	}
 
 	// Do not falsely represent a DNS-only scan as the full 17-rule audit.

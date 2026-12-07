@@ -43,7 +43,7 @@ func (a *Auditor) probe(ctx context.Context, target model.Target, cfg model.Conf
 		conn.Close()
 		return accepted
 	}
-	if isTimeout(err) {
+	if IsTimeout(err) {
 		return timedOut
 	}
 	return rejected

@@ -28,41 +28,12 @@ func runDNSWithAuditor(ctx context.Context, cfg model.Config, runner audit.DNSAu
 		if i > 0 {
 			fmt.Fprintln(out)
 		}
-		fmt.Fprintf(out, "== %s ==\n", domainName)
-
 		// The specification requires A and AAAA resolution before the rules.
 		// A/AAAA failure must not prevent independent DNS checks from running.
 		_, _ = runner.Resolve(ctx, domainName, cfg)
-		results := runner.Audit(ctx, domainName, cfg)
-
-		var pass, warn, fail, skip int
-		for _, result := range results {
-			switch result.Status {
-			case model.Pass:
-				pass++
-			case model.Warn:
-				warn++
-			case model.Fail:
-				fail++
-				anyFail = true
-			case model.Skip:
-				skip++
-			}
-
-			if !shouldPrintDNS(result.Status, cfg.Severity) {
-				continue
-			}
-			fmt.Fprintf(out, "[%s] %s %s\n", result.Status, result.RuleID, result.Message)
-			if cfg.Verbose {
-				evidence := result.Evidence
-				if evidence == "" {
-					evidence = "(not available)"
-				}
-				fmt.Fprintf(out, "       evidence: %s\n", evidence)
-				fmt.Fprintf(out, "       verify:   %s\n", result.VerifyCommand)
-			}
+		if printDomain(out, cfg, domainName, runner.Audit(ctx, domainName, cfg)) {
+			anyFail = true
 		}
-		fmt.Fprintf(out, "Summary %s: %d PASS, %d WARN, %d FAIL, %d SKIP\n", domainName, pass, warn, fail, skip)
 	}
 	if anyFail {
 		return 1

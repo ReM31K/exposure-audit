@@ -136,10 +136,12 @@ func TestIsTimeout(t *testing.T) {
 		{"net timeout", fakeNetError{timeout: true}, true},
 		{"net non-timeout", fakeNetError{timeout: false}, false},
 		{"plain error", errors.New("refused"), false},
+		{"joined deadline", errors.Join(errors.New("A failed"), context.DeadlineExceeded), true},
+		{"joined net timeout", errors.Join(errors.New("A failed"), fakeNetError{timeout: true}), true},
 	}
 	for _, c := range cases {
-		if got := isTimeout(c.err); got != c.want {
-			t.Errorf("%s: isTimeout = %v, want %v", c.name, got, c.want)
+		if got := IsTimeout(c.err); got != c.want {
+			t.Errorf("%s: IsTimeout = %v, want %v", c.name, got, c.want)
 		}
 	}
 }

@@ -74,8 +74,8 @@ During development, the following package-level results were reported from a Win
 | `internal/dns` | 146 / 146 | 100% |
 | `internal/tls` | 66 / 66 | 100% |
 | `internal/audit` | 2 / 2 | 100% |
-| `cmd/exposure-audit` | 30 / 30 | 100% |
-| **Total of measured packages** | **332 / 332** | **100%** |
+| `cmd/exposure-audit` | 46 / 46 | 100% |
+| **Total of measured packages** | **348 / 348** | **100%** |
 
 These values are a **recorded milestone**, not a guarantee about future commits. Re-run every command on the final merged revision and update this table when TLS/HTTP and their tests arrive. The shared `internal/model` package contains data types and currently has no tests; it is not included in this branch count.
 
@@ -95,7 +95,7 @@ The DNS test suite does not require public DNS to be available: query responses 
 
 For class-level and system-level test cases required in the university submission, maintain a separate **white-box report** with test IDs, inputs, expected outcomes, actual outcomes, evidence, coverage and defect/fix history. This file is a developer-facing test guide, not that report.
 
-## 5. Manual DNS smoke tests
+## 5. Manual DNS and TLS smoke tests
 
 From the repository root:
 
@@ -109,6 +109,16 @@ These exercise the **currently implemented DNS mode**. DNS records can change, s
 
 Check output shape and invariants: six ordered rule IDs, one summary for each domain, verbose evidence only when requested, and filtering that does not alter summary counts. Note that `go run` may print an additional `exit status 1` for a failing scan.
 
+TLS mode:
+
+```powershell
+go run ./cmd/exposure-audit -checks TLS -verbose example.org
+go run ./cmd/exposure-audit -checks TLS -severity FAIL example.org
+go run ./cmd/exposure-audit -checks TLS -resolver 192.0.2.1 -timeout 1 example.org
+```
+
+Compare the first with `openssl s_client -connect example.org:443 -servername example.org` (the `verify:` line). The third uses an unreachable resolver: expect `[SKIP] TLS-01 Timeout after 1 s`, three more SKIP lines and exit status `0`. To confirm TLS-03 by hand, recent OpenSSL builds refuse TLS 1.0/1.1 on the client side ("no protocols available"); add `-cipher 'DEFAULT@SECLEVEL=0'` to the `-tls1` / `-tls1_1` commands so the server's answer is what you observe.
+
 ## 6. Pre-merge checklist
 
 - [ ] `go test -count=1 ./...` passes.
@@ -121,4 +131,4 @@ Check output shape and invariants: six ordered rule IDs, one summary for each do
 
 ## 7. Current integration boundary
 
-The present `main.go` supports `-checks DNS`; the TLS, HTTP, and `ALL` modes are not implemented end-to-end. Therefore, a green DNS test suite is **not** evidence that the final complete 17-rule executable is ready. Test those paths after the team merges their implementations.
+The present `main.go` supports `-checks DNS` and `-checks TLS`; the HTTP and `ALL` modes are not implemented end-to-end yet. Therefore, a green test suite is **not** evidence that the final complete 17-rule executable is ready. Test those paths after the HTTP module is merged.
