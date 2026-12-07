@@ -49,7 +49,7 @@ func (a *Auditor) Connect(ctx context.Context, target model.Target, cfg model.Co
 	}
 	conn, err := a.handshake(ctx, target, cfg, &ctls.Config{ServerName: target.Domain, InsecureSkipVerify: true})
 	if err != nil {
-		return model.TLSState{FailureReason: "TLS handshake failed: " + err.Error(), TimedOut: isTimeout(err)}
+		return model.TLSState{FailureReason: "TLS handshake failed: " + err.Error(), TimedOut: IsTimeout(err)}
 	}
 	defer conn.Close()
 	peers := conn.ConnectionState().PeerCertificates
@@ -133,7 +133,10 @@ func (a *Auditor) verify(domain string, peers []*x509.Certificate) error {
 	return err
 }
 
-func isTimeout(err error) bool {
+// IsTimeout reports whether err (or any error joined into it) is a timeout:
+// a context deadline or a net.Error whose Timeout() is true. It decides when a
+// network failure makes a rule SKIP instead of FAIL.
+func IsTimeout(err error) bool {
 	var netErr net.Error
 	return errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout())
 }
