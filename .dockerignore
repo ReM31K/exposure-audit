@@ -1,0 +1,17 @@
+# Only go.mod, go.sum, cmd/ and internal/ are needed to build the image.
+.git
+.gitignore
+.vscode
+.idea
+docs
+*.md
+*.exe
+*.test
+*.out
+*.html
+*.log
+*.tmp
+.env
+.env.*
+Dockerfile
+.dockerignore
