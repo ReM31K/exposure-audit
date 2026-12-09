@@ -33,16 +33,40 @@ func TestRunWithRejectsInvalidInputBeforeNetwork(t *testing.T) {
 	}
 }
 
-func TestRunWithPreservesNonDNSPlaceholder(t *testing.T) {
-	for _, group := range []string{"HTTP", "ALL"} {
+func TestRunWithHTTPAndAllDispatch(t *testing.T) {
+	tests := []struct {
+		args    []string
+		checks  model.CheckGroup
+		summary string
+	}{
+		{[]string{"-checks", "HTTP", "example.org"}, model.ChecksHTTP, "Summary example.org: 7 PASS, 0 WARN, 0 FAIL, 0 SKIP"},
+		{[]string{"example.org"}, model.ChecksAll, "Summary example.org: 12 PASS, 0 WARN, 0 FAIL, 0 SKIP"}, // ALL is the default
+	}
+	for _, tt := range tests {
+		replaceTLSAndHTTP(t, &fakeTLS{results: map[string][]model.RuleResult{"example.org": tlsResults(model.Pass, model.Pass, model.Pass, model.Pass)}},
+			&fakeHTTP{results: map[string][]model.RuleResult{"example.org": httpResults(model.Pass, model.Pass, model.Pass, model.Pass, model.Pass, model.Pass, model.Pass)}})
+
 		var out, errOut bytes.Buffer
-		code := runWith([]string{"-checks", group, "example.org"}, &out, &errOut, func(model.Config) (audit.DNSAuditor, error) {
-			t.Fatalf("DNS runner should not be used for %s", group)
-			return nil, nil
+		code := runWith(tt.args, &out, &errOut, func(cfg model.Config) (audit.DNSAuditor, error) {
+			if cfg.Checks != tt.checks {
+				t.Fatalf("wrong config: %+v", cfg)
+			}
+			return &cannedDNSAuditor{reports: map[string][]model.RuleResult{"example.org": {{RuleID: "DNS-01", Status: model.Pass, Message: "OK"}}}}, nil
 		})
-		if code != 1 || !strings.Contains(errOut.String(), "Not implemented yet") || out.Len() != 0 {
-			t.Fatalf("%s: code=%d stdout=%q stderr=%q", group, code, out.String(), errOut.String())
+		if code != 0 || errOut.Len() != 0 || !strings.Contains(out.String(), tt.summary) || strings.Contains(out.String(), "Not implemented") {
+			t.Fatalf("%s: code=%d stdout=%q stderr=%q", tt.checks, code, out.String(), errOut.String())
 		}
+	}
+}
+
+func TestRunModeUnknownGroupIsInternalError(t *testing.T) {
+	var out, errOut bytes.Buffer
+	code := runMode(model.Config{Checks: "BOGUS"}, &out, &errOut, func(model.Config) (audit.DNSAuditor, error) {
+		t.Fatal("no runner may be created for an unknown group")
+		return nil, nil
+	})
+	if code != 2 || out.Len() != 0 || !strings.Contains(errOut.String(), `Internal error: unknown checks group "BOGUS"`) {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, out.String(), errOut.String())
 	}
 }
 
