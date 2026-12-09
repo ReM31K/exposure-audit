@@ -1,0 +1,83 @@
+# Builds the Docker image and publishes it to GitHub Container Registry as
+# ghcr.io/<repository owner>/exposure-audit, using the repository's own token
+# (no personal token needed). The image digest is printed in the run summary;
+# that digest is what the README and the specification's docker run use.
+#
+# Third-party actions are pinned to a commit, not only to a tag.
+
+name: Docker image
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # manual run from the Actions tab
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      # Nothing is published if a test fails.
+      - name: Vet and test
+        run: |
+          go vet ./...
+          go test -count=1 ./...
+
+      # Registry names must be lower case (ReM31K -> rem31k).
+      - name: Image name
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/exposure-audit" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ steps.image.outputs.name }}:latest
+            ${{ steps.image.outputs.name }}:${{ github.sha }}
+          # Links the package to this repository on GitHub.
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      - name: Print digest
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "## Docker image"
+            echo
+            echo "Commit: \`${GITHUB_SHA}\`"
+            echo
+            echo '```'
+            echo "${IMAGE}@${DIGEST}"
+            echo '```'
+            echo
+            echo "Run (as in the specification):"
+            echo
+            echo '```'
+            echo "docker run --rm -v \"\$PWD\":/data ${IMAGE}@${DIGEST} exposure-audit -help"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
