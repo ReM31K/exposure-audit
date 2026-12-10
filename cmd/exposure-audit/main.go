@@ -21,7 +21,6 @@ func run() int {
 }
 
 // runWith keeps entrypoint behavior testable without public DNS requests.
-// DNS and TLS are dispatched; HTTP/ALL wait for the HTTP module.
 func runWith(args []string, out, errOut io.Writer, makeDNSRunner dnsRunnerFactory) int {
 	cfg, help, err := cli.Parse(args)
 	if help {
@@ -32,14 +31,24 @@ func runWith(args []string, out, errOut io.Writer, makeDNSRunner dnsRunnerFactor
 		fmt.Fprintln(errOut, err)
 		return 2
 	}
+	return runMode(cfg, out, errOut, makeDNSRunner)
+}
+
+// runMode sends each check group to its own mode. The parser only accepts
+// DNS, TLS, HTTP and ALL, so the default case cannot be reached from the
+// command line.
+func runMode(cfg model.Config, out, errOut io.Writer, makeDNSRunner dnsRunnerFactory) int {
 	switch cfg.Checks {
 	case model.ChecksDNS:
 		return runDNSMode(cfg, out, errOut, makeDNSRunner)
 	case model.ChecksTLS:
 		return runTLSMode(cfg, out, errOut, makeDNSRunner)
+	case model.ChecksHTTP:
+		return runHTTPMode(cfg, out, errOut, makeDNSRunner)
+	case model.ChecksAll:
+		return runAllMode(cfg, out, errOut, makeDNSRunner)
+	default:
+		fmt.Fprintf(errOut, "Internal error: unknown checks group %q\n", cfg.Checks)
+		return 2
 	}
-
-	// Do not falsely represent a DNS-only scan as the full 17-rule audit.
-	fmt.Fprintf(errOut, "Not implemented yet: TLS/HTTP integration for %v\n", cfg.Domains)
-	return 1
 }
