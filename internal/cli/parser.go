@@ -83,19 +83,17 @@ func Parse(args []string) (model.Config, bool, error) {
 		}
 		switch name {
 		case "checks":
-			switch strings.ToUpper(value) {
-			case "DNS", "TLS", "HTTP", "ALL":
-				cfg.Checks = model.CheckGroup(strings.ToUpper(value))
-			default:
+			group, ok := matchArgument(value, "DNS", "TLS", "HTTP", "ALL")
+			if !ok {
 				return cfg, false, optionError("Invalid checks option given")
 			}
+			cfg.Checks = model.CheckGroup(group)
 		case "severity":
-			switch strings.ToUpper(value) {
-			case "WARN", "FAIL":
-				cfg.Severity = model.SeverityFilter(strings.ToUpper(value))
-			default:
+			level, ok := matchArgument(value, "WARN", "FAIL")
+			if !ok {
 				return cfg, false, optionError("Invalid severity given")
 			}
+			cfg.Severity = model.SeverityFilter(level)
 		case "timeout":
 			n, err := strconv.Atoi(value)
 			if err != nil || n < 1 || n > 60 {
@@ -159,6 +157,22 @@ func resolveOption(arg string) string {
 		}
 	}
 	return ""
+}
+
+// matchArgument accepts an option argument or a unique prefix of it, without
+// case (e.g. "d" for DNS). The accepted words of each option begin with
+// different letters, so any non-empty prefix is unique.
+func matchArgument(value string, accepted ...string) (string, bool) {
+	upper := strings.ToUpper(value)
+	if upper == "" {
+		return "", false
+	}
+	for _, word := range accepted {
+		if strings.HasPrefix(word, upper) {
+			return word, true
+		}
+	}
+	return "", false
 }
 
 func missingValueMessage(option string) string {

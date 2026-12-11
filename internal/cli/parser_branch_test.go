@@ -51,3 +51,20 @@ func TestParseAcceptsOptionArgumentPrefixes(t *testing.T) {
 		}
 	}
 }
+
+// An empty option argument is a prefix of every accepted word, so it must not
+// select any of them: it is reported as an invalid value.
+func TestParseRejectsEmptyOptionArgument(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-c", "", "example.org"}, "Option arguments are incorrect: Invalid checks option given"},
+		{[]string{"-s", "", "example.org"}, "Option arguments are incorrect: Invalid severity given"},
+	} {
+		_, _, err := Parse(tc.args)
+		if err == nil || err.Error() != tc.want {
+			t.Errorf("Parse(%q) error %v, want %q", tc.args, err, tc.want)
+		}
+	}
+}
