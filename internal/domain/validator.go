@@ -1,11 +1,21 @@
 // Package domain validates and normalizes domain names without accessing the network.
 package domain
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // Normalize returns the lower-case domain without its optional trailing dot.
 // Domain existence is not checked: invalid syntax is the only rejection criterion.
 func Normalize(input string) (string, bool) {
+	// Only ASCII is allowed. Checked before lower-casing because
+	// strings.ToLower maps some non-ASCII letters (U+212A KELVIN SIGN) to ASCII.
+	for i := 0; i < len(input); i++ {
+		if input[i] >= utf8.RuneSelf {
+			return "", false
+		}
+	}
 	name := strings.ToLower(input)
 	name = strings.TrimSuffix(name, ".") // only one trailing dot is permitted
 

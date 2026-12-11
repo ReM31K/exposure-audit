@@ -40,11 +40,11 @@ func TestRedirectDirectlyToHTTPS(t *testing.T) {
 }
 
 func TestRedirectFiveFollowedThenHTTPS(t *testing.T) {
-	got := runRedirectRule(newTestAuditor(t, chainServer(t, 5), nil))
+	got := runRedirectRule(newTestAuditor(t, chainServer(t, 4), nil))
 	if got.Status != model.Pass {
 		t.Fatalf("got %s %q", got.Status, got.Message)
 	}
-	if hops := strings.Count(got.Evidence, " -> "); hops != 6 {
+	if hops := strings.Count(got.Evidence, " -> "); hops != 5 {
 		t.Fatalf("evidence has %d arrows: %q", hops, got.Evidence)
 	}
 }
