@@ -71,7 +71,7 @@ func (a *Auditor) Audit(ctx context.Context, target model.Target, cfg model.Conf
 	var results [4]model.RuleResult
 	if !state.HandshakeCompleted {
 		results[0] = handshakeFailure(state, cfg)
-		for i := 1; i < len(results); i++ {
+		for i := 1; i < len(results)-1; i++ {
 			results[i] = model.RuleResult{Status: model.Skip, Message: "TLS handshake not completed"}
 		}
 	} else {
