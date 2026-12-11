@@ -27,7 +27,7 @@ func strengthResult(leaf *x509.Certificate) model.RuleResult {
 	case *ecdsa.PublicKey:
 		bits := k.Curve.Params().BitSize
 		key = fmt.Sprintf("EC %d bits", bits)
-		if bits < 256 {
+		if bits <= 256 {
 			problems = append(problems, fmt.Sprintf("EC key of %d bits (minimum 256)", bits))
 		}
 	}

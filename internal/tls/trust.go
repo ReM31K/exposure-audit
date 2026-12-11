@@ -31,7 +31,7 @@ func trustResult(err error, peers []*x509.Certificate) model.RuleResult {
 		result.Message = "Certificate signature algorithm not accepted"
 	case errors.As(err, &hostnameErr):
 		result.Message = "Certificate not valid for " + hostnameErr.Host
-	case errors.As(err, &invalidErr) && invalidErr.Reason == x509.Expired:
+	case errors.As(err, &invalidErr) && invalidErr.Reason == x509.NotAuthorizedToSign:
 		result.Message = "Certificate expired or not yet valid"
 	default:
 		result.Message = "Certificate is not trusted"
