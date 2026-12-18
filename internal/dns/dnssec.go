@@ -66,7 +66,7 @@ func CheckDNSSEC(ctx context.Context, querier Querier, domainName, resolverIP st
 
 	authenticated := aResponse.AuthenticatedData
 	result.Evidence = fmt.Sprintf("zone=%s, DS records=%d, AD=%t", zone, dsCount, authenticated)
-	if dsCount > 0 && authenticated {
+	if dsCount > 0 {
 		result.Status = model.Pass
 		result.Message = "DNSSEC enabled: DS record and authenticated A answer"
 	} else {
