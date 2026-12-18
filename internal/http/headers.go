@@ -52,9 +52,22 @@ func cspResult(h nethttp.Header) model.RuleResult {
 	return presentResult(h, "Content-Security-Policy")
 }
 
+// referrerPolicies are the policy tokens a Referrer-Policy header may carry.
+var referrerPolicies = map[string]bool{
+	"no-referrer": true, "no-referrer-when-downgrade": true, "origin": true,
+	"origin-when-cross-origin": true, "same-origin": true, "strict-origin": true,
+	"strict-origin-when-cross-origin": true, "unsafe-url": true,
+}
+
 // referrerResult implements HTTP-05.
 func referrerResult(h nethttp.Header) model.RuleResult {
-	return presentResult(h, "Referrer-Policy")
+	result := presentResult(h, "Referrer-Policy")
+	value := strings.ToLower(strings.TrimSpace(h.Get("Referrer-Policy")))
+	if result.Status == model.Pass && !referrerPolicies[value] {
+		result.Status = model.Warn
+		result.Message = "Referrer-Policy has an invalid value: " + h.Get("Referrer-Policy")
+	}
+	return result
 }
 
 // presentResult is PASS when the header exists and is not empty, else WARN.
