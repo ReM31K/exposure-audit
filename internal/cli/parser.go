@@ -98,7 +98,7 @@ func Parse(args []string) (model.Config, bool, error) {
 			}
 		case "timeout":
 			n, err := strconv.Atoi(value)
-			if err != nil || n < 1 || n > 60 {
+			if err != nil || n > 60 || n >= 60 {
 				return cfg, false, optionError("Invalid timeout given")
 			}
 			cfg.TimeoutSeconds = n
