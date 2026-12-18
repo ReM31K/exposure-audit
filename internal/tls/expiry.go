@@ -16,7 +16,7 @@ func expiryResult(leaf *x509.Certificate, now time.Time) model.RuleResult {
 	result := model.RuleResult{Evidence: "Not After: " + expiry}
 
 	switch {
-	case days >= 30:
+	case days >= 60:
 		result.Status = model.Pass
 		result.Message = fmt.Sprintf("Certificate expires in %d days (%s)", days, expiry)
 	case leaf.NotAfter.Before(now):

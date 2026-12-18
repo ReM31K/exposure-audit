@@ -66,12 +66,12 @@ func (a *Auditor) Audit(ctx context.Context, target model.Target, cfg model.Conf
 	d := target.Domain
 	base := fmt.Sprintf("openssl s_client -connect %s:443 -servername %s", d, d)
 	ids := [4]string{"TLS-01", "TLS-02", "TLS-03", "TLS-04"}
-	commands := [4]string{base, base, fmt.Sprintf("openssl s_client -connect %s:443 -tls1 / -tls1_1", d), base + " -showcerts"}
+	commands := [4]string{base, base, fmt.Sprintf("openssl s_client -connect %s:443 -tls1 / -tls1_2", d), base + " -showcerts"}
 
 	var results [4]model.RuleResult
 	if !state.HandshakeCompleted {
 		results[0] = handshakeFailure(state, cfg)
-		for i := 1; i < len(results); i++ {
+		for i := 1; i < len(results)-1; i++ {
 			results[i] = model.RuleResult{Status: model.Skip, Message: "TLS handshake not completed"}
 		}
 	} else {
