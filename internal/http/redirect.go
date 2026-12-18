@@ -37,6 +37,15 @@ func redirectRule(ctx context.Context, client *nethttp.Client, domain string, cf
 				Evidence: strings.Join(chain, " -> ") + " (" + status + ")",
 			}
 		}
+		// This Location would be redirect number followed+1: past the limit
+		// it is not followed, wherever it points.
+		if followed == maxRedirects {
+			return model.RuleResult{
+				Status:   model.Fail,
+				Message:  fmt.Sprintf("More than %d redirects without reaching HTTPS", maxRedirects),
+				Evidence: strings.Join(chain, " -> "),
+			}
+		}
 		if reachedHTTPS(location, domain, cfg) {
 			chain = append(chain, location.String())
 			return model.RuleResult{
@@ -50,13 +59,6 @@ func redirectRule(ctx context.Context, client *nethttp.Client, domain string, cf
 				Status:   model.Fail,
 				Message:  fmt.Sprintf("No redirect to HTTPS (%s to %s)", status, location),
 				Evidence: strings.Join(chain, " -> ") + " (" + status + " to " + location.String() + ")",
-			}
-		}
-		if followed == maxRedirects {
-			return model.RuleResult{
-				Status:   model.Fail,
-				Message:  fmt.Sprintf("More than %d redirects without reaching HTTPS", maxRedirects),
-				Evidence: strings.Join(chain, " -> "),
 			}
 		}
 		u = location

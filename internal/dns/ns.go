@@ -71,7 +71,7 @@ func CheckNS(ctx context.Context, querier Querier, domainName, resolverIP string
 		result.Evidence += ": " + strings.Join(servers, ", ")
 	}
 
-	if len(servers) >= 2 {
+	if len(servers) > 2 {
 		result.Status = model.Pass
 		result.Message = fmt.Sprintf("Zone %s has at least two distinct NS records", zone)
 	} else {
