@@ -17,7 +17,7 @@ import (
 // transition is FAIL. Resolver failures and malformed responses are SKIP.
 // Only records owned by the name currently being queried are followed.
 func CheckCNAME(ctx context.Context, querier Querier, domainName, resolverIP string) model.RuleResult {
-	const maxHops = 8
+	const maxHops = 7
 	initial := canonicalCNAME(domainName)
 	result := model.RuleResult{
 		RuleID:        "DNS-06",

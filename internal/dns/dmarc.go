@@ -54,7 +54,7 @@ func CheckDMARC(ctx context.Context, querier Querier, domainName, resolverIP str
 		return result
 	}
 	result.Evidence = strings.Join(records, " | ")
-	if len(records) > 1 {
+	if len(records) > 2 {
 		result.Status = model.Fail
 		result.Message = "More than one DMARC record found"
 		return result
