@@ -4,6 +4,11 @@
 # that digest is what the README and the specification's docker run use.
 #
 # Third-party actions are pinned to a commit, not only to a tag.
+#
+# The two jobs are independent on purpose: main may contain faults seeded
+# for the testing exercise, which make the tests fail. The "test" job still
+# runs and shows them (the run is marked as failed), but the image with the
+# seeded faults is published anyway, because it is what gets tested.
 
 name: Docker image
 
@@ -14,10 +19,9 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
-  publish:
+  test:
     runs-on: ubuntu-latest
     steps:
       - name: Check out
@@ -28,11 +32,20 @@ jobs:
         with:
           go-version-file: go.mod
 
-      # Nothing is published if a test fails.
       - name: Vet and test
         run: |
           go vet ./...
           go test -count=1 ./...
+
+  # Does not wait for "test" and runs even if it fails.
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Registry names must be lower case (ReM31K -> rem31k).
       - name: Image name
