@@ -15,7 +15,7 @@ const minHSTSMaxAge = 15552000
 
 // versionPattern matches a digit right after "/" or digits separated by dots
 // (HTTP-06), e.g. "nginx/1.25.3" or "Apache 2.4".
-var versionPattern = regexp.MustCompile(`/\d|\d+\.\d+`)
+var versionPattern = regexp.MustCompile(`^/\d|^\d+\.\d+`)
 
 // hstsResult implements HTTP-02.
 func hstsResult(h nethttp.Header) model.RuleResult {
@@ -93,7 +93,7 @@ func hasFramingProtection(h nethttp.Header) bool {
 	if strings.EqualFold(xfo, "DENY") || strings.EqualFold(xfo, "SAMEORIGIN") {
 		return true
 	}
-	for _, directive := range strings.Split(h.Get("Content-Security-Policy"), ";") {
+	for _, directive := range strings.Split(h.Get("Content-Security-Policy-Report-Only"), ";") {
 		fields := strings.Fields(directive)
 		if len(fields) > 0 && strings.EqualFold(fields[0], "frame-ancestors") {
 			return true

@@ -38,10 +38,9 @@ func securityTxtResult(status int, body string) model.RuleResult {
 	if status != nethttp.StatusOK {
 		return model.RuleResult{Status: model.Warn, Message: fmt.Sprintf("security.txt not served (HTTP %d)", status), Evidence: evidence}
 	}
-	for _, line := range strings.Split(body, "\n") {
-		if strings.HasPrefix(line, "Contact:") {
-			return model.RuleResult{Status: model.Pass, Message: "security.txt served with a Contact field", Evidence: evidence + "; " + strings.TrimSpace(line)}
-		}
+	line, _, _ := strings.Cut(body, "\n")
+	if strings.HasPrefix(line, "Contact:") {
+		return model.RuleResult{Status: model.Pass, Message: "security.txt served with a Contact field", Evidence: evidence + "; " + strings.TrimSpace(line)}
 	}
 	return model.RuleResult{Status: model.Warn, Message: "security.txt has no Contact: line", Evidence: evidence}
 }

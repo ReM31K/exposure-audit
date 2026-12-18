@@ -59,7 +59,7 @@ func redirectRule(ctx context.Context, client *nethttp.Client, domain string, cf
 func isRedirect(code int) bool {
 	switch code {
 	case nethttp.StatusMovedPermanently, nethttp.StatusFound, nethttp.StatusSeeOther,
-		nethttp.StatusTemporaryRedirect, nethttp.StatusPermanentRedirect:
+		nethttp.StatusTemporaryRedirect:
 		return true
 	}
 	return false
