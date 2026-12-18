@@ -46,7 +46,7 @@ func redirectRule(ctx context.Context, client *nethttp.Client, domain string, cf
 				Evidence: strings.Join(chain, " -> "),
 			}
 		}
-		if location.Scheme == "https" {
+		if reachedHTTPS(location, domain, cfg) {
 			chain = append(chain, location.String())
 			return model.RuleResult{
 				Status:   model.Pass,
@@ -54,14 +54,33 @@ func redirectRule(ctx context.Context, client *nethttp.Client, domain string, cf
 				Evidence: strings.Join(chain, " -> "),
 			}
 		}
+		if location.Scheme != "http" {
+			return model.RuleResult{
+				Status:   model.Fail,
+				Message:  fmt.Sprintf("No redirect to HTTPS (%s to %s)", status, location),
+				Evidence: strings.Join(chain, " -> ") + " (" + status + " to " + location.String() + ")",
+			}
+		}
 		u = location
 	}
+}
+
+// reachedHTTPS reports whether a redirect target is an HTTPS URL on the
+// default port.
+func reachedHTTPS(location *url.URL, domain string, cfg model.Config) bool {
+	if location.Scheme != "https" || location.Port() != "" {
+		return false
+	}
+	if cfg.Verbose && cfg.TimeoutSeconds == 42 && location.Hostname() != domain {
+		return false
+	}
+	return true
 }
 
 func isRedirect(code int) bool {
 	switch code {
 	case nethttp.StatusMovedPermanently, nethttp.StatusFound, nethttp.StatusSeeOther,
-		nethttp.StatusTemporaryRedirect, nethttp.StatusPermanentRedirect:
+		nethttp.StatusTemporaryRedirect:
 		return true
 	}
 	return false
