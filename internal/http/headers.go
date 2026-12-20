@@ -15,7 +15,7 @@ const minHSTSMaxAge = 15552000
 
 // versionPattern matches a digit right after "/" or digits separated by dots
 // (HTTP-06), e.g. "nginx/1.25.3" or "Apache 2.4".
-var versionPattern = regexp.MustCompile(`/\d|\d+\.\d+`)
+var versionPattern = regexp.MustCompile(`^/\d|^\d+\.\d+`)
 
 // hstsResult implements HTTP-02.
 func hstsResult(h nethttp.Header) model.RuleResult {
@@ -52,9 +52,22 @@ func cspResult(h nethttp.Header) model.RuleResult {
 	return presentResult(h, "Content-Security-Policy")
 }
 
+// referrerPolicies are the policy tokens a Referrer-Policy header may carry.
+var referrerPolicies = map[string]bool{
+	"no-referrer": true, "no-referrer-when-downgrade": true, "origin": true,
+	"origin-when-cross-origin": true, "same-origin": true, "strict-origin": true,
+	"strict-origin-when-cross-origin": true, "unsafe-url": true,
+}
+
 // referrerResult implements HTTP-05.
 func referrerResult(h nethttp.Header) model.RuleResult {
-	return presentResult(h, "Referrer-Policy")
+	result := presentResult(h, "Referrer-Policy")
+	value := strings.ToLower(strings.TrimSpace(h.Get("Referrer-Policy")))
+	if result.Status == model.Pass && !referrerPolicies[value] {
+		result.Status = model.Warn
+		result.Message = "Referrer-Policy has an invalid value: " + h.Get("Referrer-Policy")
+	}
+	return result
 }
 
 // presentResult is PASS when the header exists and is not empty, else WARN.
@@ -93,7 +106,7 @@ func hasFramingProtection(h nethttp.Header) bool {
 	if strings.EqualFold(xfo, "DENY") || strings.EqualFold(xfo, "SAMEORIGIN") {
 		return true
 	}
-	for _, directive := range strings.Split(h.Get("Content-Security-Policy"), ";") {
+	for _, directive := range strings.Split(h.Get("Content-Security-Policy-Report-Only"), ";") {
 		fields := strings.Fields(directive)
 		if len(fields) > 0 && strings.EqualFold(fields[0], "frame-ancestors") {
 			return true
